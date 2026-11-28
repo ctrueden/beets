@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import itertools
 import traceback
+from types import CodeType
 from typing import TYPE_CHECKING, Any
 
 from beets import config
@@ -18,6 +19,9 @@ if TYPE_CHECKING:
 
 
 FUNC_NAME = "__INLINE_FUNC__"
+
+# Builtins that can look up names at runtime, defeating static name analysis.
+DYNAMIC_LOOKUPS = frozenset({"eval", "exec", "globals", "locals", "vars"})
 
 
 class InlineError(Exception):
@@ -39,6 +43,17 @@ def _compile_func(body: str, args: str = "") -> Callable[..., Any]:
     env: JSONDict = {}
     eval(code, env)
     return env[FUNC_NAME]
+
+
+def _referenced_names(code: CodeType) -> set[str]:
+    """Return the global names (and attributes) that `code` and the code
+    objects nested in it may refer to.
+    """
+    names = set(code.co_names)
+    for const in code.co_consts:
+        if isinstance(const, CodeType):
+            names |= _referenced_names(const)
+    return names
 
 
 class InlinePlugin(BeetsPlugin):
@@ -95,14 +110,19 @@ class InlinePlugin(BeetsPlugin):
         else:
             is_expr = True
 
+        # Note: Computing every field (and, for albums, loading every item)
+        # on each call is slow, so only provide the names the code uses.
+        names = _referenced_names(code if is_expr else func.__code__)
+        provide_all = not names.isdisjoint(DYNAMIC_LOOKUPS)
+
         def _dict_for(obj: LibModel) -> JSONDict:
             out = {}
             for key in obj.keys(computed=False):
-                if key == field_name:
+                if key == field_name or not (provide_all or key in names):
                     continue
                 out[key] = obj._get(key)
 
-            if album:
+            if album and (provide_all or "items" in names):
                 out["items"] = list(obj.items())
             return out
 

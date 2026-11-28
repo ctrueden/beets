@@ -236,6 +236,9 @@ Other changes
 - Beets now requires Python 3.11.5 or later. Every fixed release of
   ``soupsieve`` (3.0.2 and up) needs it, so with 3.11.0 to 3.11.4 still
   supported the lockfile kept a vulnerable ``soupsieve`` for those versions.
+- :doc:`plugins/inline`: Fields are faster to compute, because only the field
+  values that the code refers to are looked up, and an album field loads the
+  album's ``items`` only when its code uses them.
 
 2.14.1 (September 17, 2026)
 ---------------------------

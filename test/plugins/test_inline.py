@@ -90,3 +90,56 @@ class TestInlineRecursion(PluginTestHelper):
 
         item = self.add_item_fixture(track=3)
         assert func(item)
+
+    def test_inline_album_field_skips_items_when_unused(self, monkeypatch):
+        plugin = InlinePlugin()
+        func = plugin.compile_inline(
+            "return album + '!'", album=True, field_name="loud_album"
+        )
+        album = self.add_album_fixture()
+
+        def fail(*args, **kwargs):
+            raise AssertionError("items should not be loaded")
+
+        monkeypatch.setattr(type(album), "items", fail)
+        assert func(album) == f"{album.album}!"
+
+    def test_inline_field_used_in_nested_scope(self):
+        plugin = InlinePlugin()
+        func = plugin.compile_inline(
+            "def shout():\n    return title.upper()\nreturn shout()",
+            album=False,
+            field_name="loud_title",
+        )
+
+        item = self.add_item_fixture(title="Title")
+        assert func(item) == "TITLE"
+
+    def test_inline_expression_field_used_in_comprehension(self):
+        plugin = InlinePlugin()
+        func = plugin.compile_inline(
+            "''.join(c for c in title if c.isupper())",
+            album=False,
+            field_name="initials",
+        )
+
+        item = self.add_item_fixture(title="The Title")
+        assert func(item) == "TT"
+
+    def test_inline_dynamic_lookup_gets_all_fields(self):
+        plugin = InlinePlugin()
+        func = plugin.compile_inline(
+            "globals()['title']", album=False, field_name="title_value"
+        )
+
+        item = self.add_item_fixture(title="Title")
+        assert func(item) == "Title"
+
+    def test_inline_album_dynamic_lookup_gets_items(self):
+        plugin = InlinePlugin()
+        func = plugin.compile_inline(
+            "len(globals()['items'])", album=True, field_name="item_count"
+        )
+
+        album = self.add_album_fixture()
+        assert func(album) == len(list(album.items()))
