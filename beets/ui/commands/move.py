@@ -72,9 +72,8 @@ def show_path_changes(path_changes: Iterable[tuple[bytes, bytes]]) -> None:
 
 def move_objects(
     all_objs: Sequence[AlbumOrItem],
-    filter_objs: Callable[[bytes | None, AlbumOrItem], bool],
+    get_paths: Callable[[AlbumOrItem], list[tuple[bytes, bytes]]],
     entity: Literal["album", "item"],
-    get_paths: Callable[[Iterable[AlbumOrItem]], list[tuple[bytes, bytes]]],
     *,
     dest: bytes | None,
     opts: MoveCLIOpts,
@@ -82,11 +81,21 @@ def move_objects(
     """Move or copy albums or items to a new base directory, given by dest. If
     dest is None, then the library's base directory is used, making the
     command "consolidate" files.
+
+    ``get_paths`` returns the (source, destination) path pairs of an object's
+    files. An object is moved when any of its files is not in place.
     """
     if not all_objs:
         raise UserError(f"No matching {entity}s found.")
 
-    objs = [o for o in all_objs if filter_objs(dest, o)]
+    # Note: Computing destinations is costly, so do it once per object.
+    changes: list[tuple[AlbumOrItem, list[tuple[bytes, bytes]]]] = []
+    for obj in all_objs:
+        paths = get_paths(obj)
+        if any(src != dst for src, dst in paths):
+            changes.append((obj, paths))
+    objs = [obj for obj, _ in changes]
+    paths_by_obj = {id(obj): paths for obj, paths in changes}
 
     num_unmoved = len(all_objs) - len(objs)
     # Report unmoved files that match the query.
@@ -110,14 +119,14 @@ def move_objects(
         return
 
     if opts.pretend:
-        show_path_changes(get_paths(objs))
+        show_path_changes([path for _, paths in changes for path in paths])
     else:
         selected_objs: Sequence[AlbumOrItem]
         if opts.timid:
             selected_objs = ui.input_select_objects(
                 f"Really {act}",
                 objs,
-                lambda o: show_path_changes(get_paths([o])),
+                lambda o: show_path_changes(paths_by_obj[id(o)]),
             )
         else:
             selected_objs = objs
@@ -138,37 +147,27 @@ def move_objects(
                     obj.move(operation=MoveOperation.MOVE, basedir=dest)
 
 
-def isitemmoved(dest: bytes | None, item: Item) -> bool:
-    """Filter out files that don't need to be moved."""
-    return item.path != item.destination(basedir=dest)
-
-
-def isalbummoved(dest: bytes | None, album: Album) -> bool:
-    return any(isitemmoved(dest, i) for i in album.items())
-
-
 def move_items(
     lib: Library, query: Sequence[str], dest: bytes | None, opts: MoveCLIOpts
 ) -> None:
-    def get_paths(objs: Iterable[Item]) -> list[tuple[bytes, bytes]]:
-        return [(obj.path, obj.destination(basedir=dest)) for obj in objs]
+    def get_paths(item: Item) -> list[tuple[bytes, bytes]]:
+        return [(item.path, item.destination(basedir=dest))]
 
     objs = list(lib.items(query, limit=opts.limit))
-    move_objects(objs, isitemmoved, "item", get_paths, dest=dest, opts=opts)
+    move_objects(objs, get_paths, "item", dest=dest, opts=opts)
 
 
 def move_albums(
     lib: Library, query: Sequence[str], dest: bytes | None, opts: MoveCLIOpts
 ) -> None:
-    def get_paths(objs: Iterable[Album]) -> list[tuple[bytes, bytes]]:
+    def get_paths(album: Album) -> list[tuple[bytes, bytes]]:
         return [
             (item.path, item.destination(basedir=dest))
-            for obj in objs
-            for item in obj.items()
+            for item in album.items()
         ]
 
     objs = list(lib.albums(query, limit=opts.limit))
-    move_objects(objs, isalbummoved, "album", get_paths, dest=dest, opts=opts)
+    move_objects(objs, get_paths, "album", dest=dest, opts=opts)
 
 
 def move_func(lib: Library, opts: MoveCLIOpts, args: list[str]) -> None:

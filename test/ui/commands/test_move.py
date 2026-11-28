@@ -1,4 +1,5 @@
 import shutil
+from unittest.mock import patch
 
 from beets import library
 from beets.test.helper import BeetsTestCase, IOMixin
@@ -81,6 +82,18 @@ class MoveTest(IOMixin, BeetsTestCase):
         self.run_command("move", "-a", "-p")
         self.i.load()
         assert self.i.filepath == self.initial_item_path
+
+    def test_pretend_computes_each_destination_once(self):
+        for args in (("move", "-p"), ("move", "-a", "-p")):
+            with patch.object(
+                library.Item,
+                "destination",
+                autospec=True,
+                side_effect=library.Item.destination,
+            ) as destination:
+                self.run_command(*args)
+            assert destination.call_count == 1, args
+            assert "libdir" in self.io.getoutput()
 
     def test_export_item_custom_dir(self):
         self.run_command("move", "--dest", str(self.otherdir), "-e")

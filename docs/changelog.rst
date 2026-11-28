@@ -239,6 +239,8 @@ Other changes
 - :doc:`plugins/inline`: Fields are faster to compute, because only the field
   values that the code refers to are looked up, and an album field loads the
   album's ``items`` only when its code uses them.
+- ``beet move`` computes each file's destination once, rather than twice for
+  every file that needs to move, which makes ``--pretend`` faster.
 
 2.14.1 (September 17, 2026)
 ---------------------------
