@@ -28,7 +28,6 @@ from beets.util.pathformats import PF_KEY_DEFAULT
 
 from .exceptions import FileOperationError, ReadError, WriteError
 from .fields import TYPE_BY_FIELD
-from .queries import parse_query_string
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Iterator, KeysView, Mapping
@@ -1253,7 +1252,7 @@ class Item(LibModel):
         for query_str, path_format in path_formats:
             if query_str == PF_KEY_DEFAULT:
                 continue
-            query, _ = parse_query_string(query_str, type(self))
+            query = self.db.path_format_query(query_str, type(self))
             if query.match(self):
                 # The query matches the item! Use the corresponding path
                 # format.

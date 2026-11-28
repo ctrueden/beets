@@ -73,6 +73,16 @@ class Library(dbcore.Database):
     def path_formats(self) -> list[PathFormat]:
         return get_path_formats(config["paths"])
 
+    def path_format_query(self, query_str: str, model_cls: type[LM]) -> Query:
+        """Return the parsed query of a path format, which is the same for
+        every object whose destination is computed, so parse it only once.
+        """
+        key = (query_str, model_cls)
+        if (query := self._path_format_queries.get(key)) is None:
+            query, _ = parse_query_string(query_str, model_cls)
+            self._path_format_queries[key] = query
+        return query
+
     @staticmethod
     def get_replacements() -> Replacements:
         """Build regex/string replacement pairs from config."""
@@ -106,6 +116,7 @@ class Library(dbcore.Database):
         self.replacements = self.get_replacements()
         self._memotable = {}
         self._group_memotable = {}
+        self._path_format_queries: dict[tuple[str, type[LibModel]], Query] = {}
 
     @contextmanager
     def music_dir_context(self) -> Iterator[Library]:

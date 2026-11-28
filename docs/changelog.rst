@@ -241,6 +241,8 @@ Other changes
   album's ``items`` only when its code uses them.
 - ``beet move`` computes each file's destination once, rather than twice for
   every file that needs to move, which makes ``--pretend`` faster.
+- Path format queries such as ``comp:true`` are parsed once per library rather
+  than once for every destination computed.
 
 2.14.1 (September 17, 2026)
 ---------------------------

@@ -348,6 +348,18 @@ class TestDestination(PytestItemHelper):
         ]
         assert item_in_db.destination() == np("one/four")
 
+    def test_path_format_queries_are_parsed_once(self, item_in_db):
+        self.lib.path_formats = [("default", "two"), ("comp:true", "three")]
+        other = _common.item(self.lib)
+        item_in_db.comp = other.comp = False
+        with patch(
+            "beets.library.library.parse_query_string",
+            wraps=beets.library.library.parse_query_string,
+        ) as parse:
+            item_in_db.destination()
+            other.destination()
+        assert parse.call_count == 1
+
     def test_comp_before_singleton_path(self, item_in_db):
         item_in_db.comp = True
         self.lib.directory = Path("one")
