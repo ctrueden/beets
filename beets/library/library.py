@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, TypeVar
 import platformdirs
 
 import beets
-from beets import config, context, dbcore
+from beets import config, context, dbcore, plugins
 from beets.dbcore.query import Query
 from beets.dbcore.sort import NullSort
 from beets.exceptions import UserError
@@ -123,6 +123,16 @@ class Library(dbcore.Database):
         """Temporarily bind this library's directory to path conversion."""
         with context.music_dir(self.directory):
             yield self
+
+    @contextmanager
+    def snapshot(self) -> Iterator[None]:
+        """Reuse query results and plugin field getters until the context
+        exits, for bulk reads such as computing every item's destination.
+
+        See :meth:`beets.dbcore.Database.snapshot` for the caveats.
+        """
+        with super().snapshot(), plugins.frozen_field_getters():
+            yield
 
     def contains(self, obj: Path | LibModel) -> bool:
         """Return whether the given path is in the library's directory."""

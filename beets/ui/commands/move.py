@@ -71,6 +71,7 @@ def show_path_changes(path_changes: Iterable[tuple[bytes, bytes]]) -> None:
 
 
 def move_objects(
+    lib: Library,
     all_objs: Sequence[AlbumOrItem],
     get_paths: Callable[[AlbumOrItem], list[tuple[bytes, bytes]]],
     entity: Literal["album", "item"],
@@ -88,12 +89,14 @@ def move_objects(
     if not all_objs:
         raise UserError(f"No matching {entity}s found.")
 
-    # Note: Computing destinations is costly, so do it once per object.
+    # Note: Computing destinations is costly, so do it once per object, in
+    # a snapshot of the library. The moves themselves happen outside it.
     changes: list[tuple[AlbumOrItem, list[tuple[bytes, bytes]]]] = []
-    for obj in all_objs:
-        paths = get_paths(obj)
-        if any(src != dst for src, dst in paths):
-            changes.append((obj, paths))
+    with lib.snapshot():
+        for obj in all_objs:
+            paths = get_paths(obj)
+            if any(src != dst for src, dst in paths):
+                changes.append((obj, paths))
     objs = [obj for obj, _ in changes]
     paths_by_obj = {id(obj): paths for obj, paths in changes}
 
@@ -154,7 +157,7 @@ def move_items(
         return [(item.path, item.destination(basedir=dest))]
 
     objs = list(lib.items(query, limit=opts.limit))
-    move_objects(objs, get_paths, "item", dest=dest, opts=opts)
+    move_objects(lib, objs, get_paths, "item", dest=dest, opts=opts)
 
 
 def move_albums(
@@ -167,7 +170,7 @@ def move_albums(
         ]
 
     objs = list(lib.albums(query, limit=opts.limit))
-    move_objects(objs, get_paths, "album", dest=dest, opts=opts)
+    move_objects(lib, objs, get_paths, "album", dest=dest, opts=opts)
 
 
 def move_func(lib: Library, opts: MoveCLIOpts, args: list[str]) -> None:

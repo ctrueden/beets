@@ -219,6 +219,9 @@ For plugin developers
 - Import prompt choice callbacks can now read the candidate on screen from
   ``task.selected_match``, including one picked by number from the candidate
   list. It is ``None`` while the candidate list itself is shown.
+- New ``Library.snapshot`` context manager for bulk reads: within it, repeated
+  queries return the same results (until the next write) and plugin field
+  getters are merged only once. ``beet move`` uses it to compute destinations.
 
 Other changes
 ~~~~~~~~~~~~~
@@ -245,6 +248,8 @@ Other changes
   than once for every destination computed.
 - Loading items and albums from the database is faster, which speeds up every
   command that queries many of them.
+- ``beet move`` reuses query results and plugin field getters while computing
+  destinations, which roughly halves the time it takes on large libraries.
 
 2.14.1 (September 17, 2026)
 ---------------------------

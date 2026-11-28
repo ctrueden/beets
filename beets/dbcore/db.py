@@ -46,6 +46,7 @@ if TYPE_CHECKING:
     from collections.abc import (
         Callable,
         Generator,
+        Hashable,
         Iterable,
         Iterator,
         KeysView,
@@ -1147,6 +1148,11 @@ class Database:
         # is active at a time.
         self._db_lock = threading.Lock()
 
+        # Query results to reuse while a snapshot is active, and the
+        # database revision they reflect.
+        self._snapshot: dict[Hashable, Results[Any]] | None = None
+        self._snapshot_revision = -1
+
         # Set up database schema.
         self._ensure_migration_state_table()
         for model_cls in self._models:
@@ -1408,6 +1414,27 @@ class Database:
 
     # Querying.
 
+    @contextmanager
+    def snapshot(self) -> Iterator[None]:
+        """Reuse the results of repeated queries until the context exits.
+
+        This speeds up bulk reads that issue the same queries many times,
+        such as computing destinations for every item. A query returns the
+        same `Results`, and so the same model objects, each time it is
+        repeated: callers must not modify them without storing them. Any
+        write through this database discards the reused results.
+        Snapshots may be nested; the outermost one decides when to stop.
+        """
+        if self._snapshot is not None:
+            yield
+            return
+
+        self._snapshot = {}
+        try:
+            yield
+        finally:
+            self._snapshot = None
+
     def _get_results(
         self,
         model_cls: type[AnyModel],
@@ -1422,6 +1449,20 @@ class Database:
         """
         query = query or TrueQuery()  # A null query.
         sort = sort or NullSort()  # Unsorted.
+
+        snapshot = self._snapshot
+        key: Hashable = None
+        if snapshot is not None:
+            if self._snapshot_revision != self.revision:
+                snapshot.clear()
+                self._snapshot_revision = self.revision
+            try:
+                key = (model_cls, query, sort, limit)
+                if (cached := snapshot.get(key)) is not None:
+                    return cached
+            except TypeError:  # An unhashable query.
+                key = None
+
         where, subvals = query.clause()
         order_by = sort.order_clause()
         sql_limit = flex_limit = None
@@ -1477,7 +1518,7 @@ class Database:
             rows = tx.query(sql, subvals)
             flex_rows = tx.query(flex_sql, subvals)
 
-        return Results(
+        results = Results(
             model_cls,
             rows,
             self,
@@ -1486,6 +1527,9 @@ class Database:
             sort if sort.is_slow() else None,  # Slow sort component.
             flex_limit,
         )
+        if snapshot is not None and key is not None:
+            snapshot[key] = results
+        return results
 
     def _get(self, model_cls: type[AnyModel], id_: int) -> AnyModel | None:
         """Get a Model object by its id or None if the id does not exist."""

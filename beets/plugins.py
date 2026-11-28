@@ -7,6 +7,7 @@ import inspect
 import re
 import sys
 from collections import defaultdict
+from contextlib import contextmanager
 from functools import cached_property, wraps
 from importlib import import_module
 from pathlib import Path
@@ -707,10 +708,41 @@ def _check_conflicts_and_merge(
     funcs.update(plugin_funcs)
 
 
+_frozen_field_getters: dict[str, TFuncMap[Any]] | None = None
+
+
+@contextmanager
+def frozen_field_getters() -> Iterator[None]:
+    """Reuse the merged field getters of all plugins until the context
+    exits, rather than merging them again for every field lookup.
+
+    Plugins must not be loaded and fields must not be registered
+    meanwhile. Nested contexts share the outermost one's getters.
+    """
+    global _frozen_field_getters
+    if _frozen_field_getters is not None:
+        yield
+        return
+
+    _frozen_field_getters = {}
+    try:
+        yield
+    finally:
+        _frozen_field_getters = None
+
+
 def item_field_getters() -> TFuncMap[Item]:
     """Get a dictionary mapping field names to unary functions that
     compute the field's value.
     """
+    if _frozen_field_getters is not None:
+        if (frozen := _frozen_field_getters.get("item")) is None:
+            frozen = _frozen_field_getters["item"] = _item_field_getters()
+        return frozen
+    return _item_field_getters()
+
+
+def _item_field_getters() -> TFuncMap[Item]:
     funcs: TFuncMap[Item] = {}
     for plugin in find_plugins():
         _check_conflicts_and_merge(plugin, plugin.template_fields, funcs)
@@ -719,6 +751,14 @@ def item_field_getters() -> TFuncMap[Item]:
 
 def album_field_getters() -> TFuncMap[Album]:
     """As above, for album fields."""
+    if _frozen_field_getters is not None:
+        if (frozen := _frozen_field_getters.get("album")) is None:
+            frozen = _frozen_field_getters["album"] = _album_field_getters()
+        return frozen
+    return _album_field_getters()
+
+
+def _album_field_getters() -> TFuncMap[Album]:
     funcs: TFuncMap[Album] = {}
     for plugin in find_plugins():
         _check_conflicts_and_merge(plugin, plugin.album_template_fields, funcs)

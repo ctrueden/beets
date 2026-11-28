@@ -90,6 +90,48 @@ class TestLoad(PytestItemHelper):
         assert "artist" not in item_in_db._dirty
 
 
+class TestSnapshot(PytestItemHelper):
+    def test_repeated_query_reuses_results(self, item_in_db):
+        with self.lib.snapshot():
+            first = self.lib.get_item(item_in_db.id)
+            assert self.lib.get_item(item_in_db.id) is first
+
+    def test_queries_outside_snapshot_are_fresh(self, item_in_db):
+        with self.lib.snapshot():
+            inside = self.lib.get_item(item_in_db.id)
+        assert self.lib.get_item(item_in_db.id) is not inside
+
+    def test_write_discards_results(self, item_in_db):
+        with self.lib.snapshot():
+            stale = self.lib.get_item(item_in_db.id)
+            item_in_db.year = 1987
+            item_in_db.store()
+
+            fresh = self.lib.get_item(item_in_db.id)
+            assert fresh is not stale
+            assert fresh.year == 1987
+
+    def test_nested_snapshot_keeps_results(self, item_in_db):
+        with self.lib.snapshot():
+            first = self.lib.get_item(item_in_db.id)
+            with self.lib.snapshot():
+                pass
+            assert self.lib.get_item(item_in_db.id) is first
+
+    def test_field_getters_are_frozen(self, monkeypatch):
+        plugin = plugins.BeetsPlugin("snapshot_test")
+        plugin.template_fields["early"] = lambda item: "early"
+        monkeypatch.setattr(plugins, "_instances", [plugin])
+
+        with self.lib.snapshot():
+            getters = plugins.item_field_getters()
+            plugin.template_fields["late"] = lambda item: "late"
+            assert plugins.item_field_getters() is getters
+            assert "late" not in getters
+
+        assert "late" in plugins.item_field_getters()
+
+
 class TestStore(PytestItemHelper):
     def test_store_changes_database_value(self, item_in_db):
         new_year = 1987
