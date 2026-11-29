@@ -792,9 +792,6 @@ class Results(Sequence[AnyModel]):
         first.
         """
 
-        # Index flexible attributes by the item ID, so we have easier access
-        flex_attrs = self._get_indexed_flex_attrs()
-
         index = 0  # Position in the materialized objects.
         while index < len(self._objects) or self._rows:
             # Are there previously-materialized objects to produce?
@@ -807,7 +804,9 @@ class Results(Sequence[AnyModel]):
             else:
                 while self._rows:
                     row = self._rows.pop(0)
-                    obj = self._make_model(row, flex_attrs.get(row["id"], {}))
+                    obj = self._make_model(
+                        row, self._flex_attrs.get(row["id"], {})
+                    )
                     # If there is a slow-query predicate, ensurer that the
                     # object passes it.
                     if not self.query or self.query.match(obj):
@@ -830,6 +829,13 @@ class Results(Sequence[AnyModel]):
             objects = islice(objects, self.limit)
 
         return objects
+
+    @cached_property
+    def _flex_attrs(self) -> dict[int, FlexAttrs]:
+        """Flexible attributes indexed by the entity id they belong to,
+        computed once however often the results are iterated.
+        """
+        return self._get_indexed_flex_attrs()
 
     def _get_indexed_flex_attrs(self) -> dict[int, FlexAttrs]:
         """Index flexible attributes by the entity id they belong to"""
