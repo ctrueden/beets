@@ -243,6 +243,8 @@ Other changes
   every file that needs to move, which makes ``--pretend`` faster.
 - Path format queries such as ``comp:true`` are parsed once per library rather
   than once for every destination computed.
+- Loading items and albums from the database is faster, which speeds up every
+  command that queries many of them.
 
 2.14.1 (September 17, 2026)
 ---------------------------

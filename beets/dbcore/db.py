@@ -15,7 +15,7 @@ from collections.abc import Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from functools import cached_property
-from itertools import islice
+from itertools import compress, islice
 from pathlib import Path
 from sqlite3 import Connection
 from typing import (
@@ -776,6 +776,10 @@ class Results(Sequence[AnyModel]):
         # consumed.
         self._objects: list[AnyModel] = []
 
+        # The rows' column names, and whether each is a fixed field.
+        self._columns: list[str] | None = None
+        self._is_fixed: list[bool] = []
+
     def _get_objects(self) -> Iterator[AnyModel]:
         """Construct and generate Model objects for they query. The
         objects are returned in the order emitted from the database; no
@@ -841,8 +845,12 @@ class Results(Sequence[AnyModel]):
         self, row: sqlite3.Row, flex_values: FlexAttrs = {}
     ) -> AnyModel:
         """Create a Model object for the given row"""
-        cols = dict(row)
-        values = {k: v for (k, v) in cols.items() if k[:4] != "flex"}
+        # Note: Converting a row with dict() looks up each value by name,
+        # which is much slower than zipping it with the column names.
+        if self._columns is None:
+            self._columns = row.keys()
+            self._is_fixed = [k[:4] != "flex" for k in self._columns]
+        values = dict(compress(zip(self._columns, row), self._is_fixed))
 
         # Construct the Python object
         return self.model_class(
