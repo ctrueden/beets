@@ -23,12 +23,14 @@ def list_items(
     """Print out items in lib matching query. If album, then search for
     albums instead of single items.
     """
-    if opts.album:
-        for _album in lib.albums(query, limit=opts.limit):
-            ui.print_(format(_album, fmt))
-    else:
-        for item in lib.items(query, limit=opts.limit):
-            ui.print_(format(item, fmt))
+    # Note: A snapshot avoids querying each item's album again.
+    with lib.snapshot():
+        if opts.album:
+            for _album in lib.albums(query, limit=opts.limit):
+                ui.print_(format(_album, fmt))
+        else:
+            for item in lib.items(query, limit=opts.limit):
+                ui.print_(format(item, fmt))
 
 
 def list_func(lib: Library, opts: ListCLIOpts, args: list[str]) -> None:

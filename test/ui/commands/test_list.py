@@ -1,5 +1,7 @@
 import os
+from unittest.mock import patch
 
+from beets.dbcore.db import Transaction
 from beets.test import _common
 from beets.test.helper import BeetsTestCase, IOMixin
 
@@ -33,6 +35,23 @@ class ListTest(IOMixin, BeetsTestCase):
     def test_list_item_path(self):
         stdout = self.run_with_output("list", "flex:1", "-f", "$path")
         assert stdout.strip() == str(self.lib_path / "xxx/yyy")
+
+    def test_list_queries_shared_album_once(self):
+        album = self.lib.get_album(self.item)
+        self.another_item.album_id = album.id
+        self.another_item.store()
+
+        with patch.object(
+            Transaction, "query", autospec=True, side_effect=Transaction.query
+        ) as query:
+            self.run_with_output("list", "-f", "$album $title")
+
+        album_queries = [
+            call
+            for call in query.call_args_list
+            if call.args[1].startswith("SELECT albums.*")
+        ]
+        assert len(album_queries) == 1
 
     def test_list_album_outputs_something(self):
         stdout = self.run_with_output("list", "-a")

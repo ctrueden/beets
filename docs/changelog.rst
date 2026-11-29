@@ -221,7 +221,8 @@ For plugin developers
   list. It is ``None`` while the candidate list itself is shown.
 - New ``Library.snapshot`` context manager for bulk reads: within it, repeated
   queries return the same results (until the next write) and plugin field
-  getters are merged only once. ``beet move`` uses it to compute destinations.
+  getters are merged only once. ``beet move`` uses it to compute destinations,
+  and ``beet list`` to format its output.
 
 Other changes
 ~~~~~~~~~~~~~
@@ -250,6 +251,9 @@ Other changes
   command that queries many of them.
 - ``beet move`` reuses query results and plugin field getters while computing
   destinations, which roughly halves the time it takes on large libraries.
+- ``beet list`` reuses query results and plugin field getters, so it no longer
+  queries each item's album again. This makes it faster on large libraries,
+  especially with formats that use album or inline fields.
 
 2.14.1 (September 17, 2026)
 ---------------------------
